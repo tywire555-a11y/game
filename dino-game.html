@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dino Jump</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #fff; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+  canvas { display: block; background: #fff; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+canvas.width = 800;
+canvas.height = 300;
+
+// Constants
+const GRAVITY = 0.6;
+const JUMP_FORCE = -12;
+const GROUND_Y = canvas.height - 60;
+const INITIAL_SPEED = 4;
+const SPEED_INCREMENT = 0.001;
+const MIN_OBSTACLE_GAP = 80;
+const MAX_OBSTACLE_GAP = 200;
+
+// Birds in the sky
+const birds = [];
+for (let i = 0; i < 4; i++) {
+  birds.push({
+    x: Math.random() * canvas.width,
+    y: 30 + Math.random() * 60,
+    wingPhase: Math.random() * Math.PI * 2,
+    speed: 0.3 + Math.random() * 0.5,
+    size: 4 + Math.random() * 4
+  });
+}
+
+// Game state
+let dino, obstacles, score, speed, gameOver, lastObstacleX, frameCount, nightAmount, cycleProgress;
+
+function init() {
+  dino = { x: 60, y: GROUND_Y, w: 40, h: 44, vy: 0, onGround: true, legFrame: 0 };
+  obstacles = [];
+  score = 0;
+  speed = INITIAL_SPEED;
+  gameOver = false;
+  lastObstacleX = canvas.width + 100;
+  frameCount = 0;
+  nightAmount = 0;
+  cycleProgress = 0;
+}
+
+init();
+
+// Input
+function handleJump() {
+  if (gameOver) { init(); return; }
+  if (dino.onGround) { dino.vy = JUMP_FORCE; dino.onGround = false; }
+}
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); handleJump(); }
+});
+canvas.addEventListener('click', handleJump);
+canvas.addEventListener('touchstart', e => { e.preventDefault(); handleJump(); });
+
+// Obstacle spawning
+function spawnObstacle() {
+  const gap = MIN_OBSTACLE_GAP + Math.random() * MAX_OBSTACLE_GAP;
+  const x = lastObstacleX + gap + 200;
+  const type = Math.random();
+  let h, w;
+  if (type < 0.33) { w = 14; h = 30; }       // small
+  else if (type < 0.66) { w = 18; h = 40; }   // medium
+  else { w = 22; h = 50; }                      // tall
+  obstacles.push({ x, y: GROUND_Y + dino.h - h, w, h, type: Math.floor(type * 3) });
+  lastObstacleX = x;
+}
+
+function update() {
+  if (gameOver) return;
+  frameCount++;
+
+  // Dino physics
+  dino.vy += GRAVITY;
+  dino.y += dino.vy;
+  if (dino.y >= GROUND_Y) { dino.y = GROUND_Y; dino.vy = 0; dino.onGround = true; }
+
+  // Leg animation
+  if (dino.onGround) dino.legFrame = Math.floor(frameCount / 6) % 2;
+
+  // Speed
+  speed += SPEED_INCREMENT;
+
+  // Move obstacles
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    obstacles[i].x -= speed;
+    if (obstacles[i].x + obstacles[i].w < 0) { obstacles.splice(i, 1); }
+  }
+
+  // Spawn
+  const rightmost = obstacles.length ? obstacles[obstacles.length - 1].x : 0;
+  if (rightmost < canvas.width) {
+    lastObstacleX = rightmost;
+    spawnObstacle();
+  }
+
+  // Move birds
+  for (const b of birds) {
+    b.x -= b.speed;
+    b.wingPhase += 0.08;
+    if (b.x < -20) { b.x = canvas.width + 20; b.y = 30 + Math.random() * 60; }
+  }
+
+  // Collision
+  const dx = dino.x + 6, dy = dino.y, dw = dino.w - 12, dh = dino.h;
+  for (const o of obstacles) {
+    if (dx + dw > o.x + 3 && dx < o.x + o.w - 3 && dy + dh > o.y && dy < o.y + o.h) {
+      gameOver = true;
+    }
+  }
+
+  // Score
+  score += 0.15;
+
+  // Day/night cycle - continuous progress through 200-point periods
+  const totalProgress = Math.floor(score) / 200;
+  const cycle = Math.floor(totalProgress);
+  const isNight = cycle % 2 === 1;
+  // cycleProgress goes 0→1 within each 200-point period
+  cycleProgress = totalProgress - cycle;
+
+  // nightAmount smoothly transitions
+  const target = isNight ? 1 : 0;
+  nightAmount += (target - nightAmount) * 0.03;
+}
+
+function drawVelociraptor(x, y, legFrame, jumping) {
+  ctx.fillStyle = '#333';
+
+  // Long tail (horizontal, stiff for balance - signature raptor look)
+  ctx.fillRect(x - 30, y - 4, 8, 4);
+  ctx.fillRect(x - 24, y - 3, 8, 5);
+  ctx.fillRect(x - 18, y - 2, 8, 6);
+  ctx.fillRect(x - 12, y - 1, 8, 7);
+  ctx.fillRect(x - 6, y, 8, 8);
+
+  // Body (lean, streamlined)
+  ctx.fillRect(x, y - 2, 22, 14);
+  ctx.fillRect(x + 2, y - 4, 18, 4);
+  ctx.fillRect(x - 2, y + 2, 24, 10);
+
+  // Neck (long, angled forward)
+  ctx.fillRect(x + 18, y - 10, 8, 12);
+  ctx.fillRect(x + 20, y - 16, 7, 8);
+  ctx.fillRect(x + 22, y - 20, 6, 6);
+
+  // Head (sleek, elongated snout)
+  ctx.fillRect(x + 22, y - 28, 14, 10);
+  ctx.fillRect(x + 30, y - 30, 10, 8);
+  // Long snout
+  ctx.fillRect(x + 36, y - 28, 12, 6);
+  ctx.fillRect(x + 44, y - 26, 6, 4);
+  // Lower jaw (slim)
+  ctx.fillRect(x + 32, y - 20, 14, 3);
+  ctx.fillRect(x + 40, y - 22, 8, 3);
+
+  // Teeth (sharp, visible)
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(x + 38, y - 20, 2, 2);
+  ctx.fillRect(x + 42, y - 20, 2, 2);
+  ctx.fillRect(x + 45, y - 22, 2, 2);
+  ctx.fillRect(x + 40, y - 23, 2, 2);
+  ctx.fillRect(x + 44, y - 23, 2, 2);
+
+  // Eye (fierce, narrow)
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(x + 32, y - 28, 5, 4);
+  ctx.fillStyle = '#c00';
+  ctx.fillRect(x + 34, y - 27, 3, 2);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(x + 35, y - 27, 2, 2);
+
+  ctx.fillStyle = '#333';
+
+  // Crest/ridge on head
+  ctx.fillRect(x + 26, y - 31, 8, 2);
+  ctx.fillRect(x + 28, y - 33, 4, 3);
+
+  // Arms (longer than T-Rex, with claws)
+  ctx.fillRect(x + 16, y, 4, 10);
+  ctx.fillRect(x + 14, y + 8, 4, 6);
+  // Claws on hands
+  ctx.fillRect(x + 12, y + 12, 3, 3);
+  ctx.fillRect(x + 10, y + 13, 2, 2);
+
+  // === LEGS (4-frame running cycle) ===
+  const phase = legFrame; // 0 or 1, alternates
+
+  if (jumping) {
+    // In air - legs pulled up and back
+    // Left leg - thigh angled back
+    ctx.fillRect(x + 2, y + 12, 7, 8);
+    ctx.fillRect(x - 2, y + 16, 6, 6);
+    // Right leg
+    ctx.fillRect(x + 14, y + 12, 7, 8);
+    ctx.fillRect(x + 10, y + 16, 6, 6);
+    // Feet tucked
+    ctx.fillRect(x - 4, y + 20, 8, 3);
+    ctx.fillRect(x + 8, y + 20, 8, 3);
+    // Sickle claws visible
+    ctx.fillStyle = '#555';
+    ctx.fillRect(x - 6, y + 19, 3, 4);
+    ctx.fillRect(x + 6, y + 19, 3, 4);
+  } else if (phase === 0) {
+    // Frame 1: Left leg forward (extended), right leg back (pushing off)
+
+    // LEFT LEG - reaching forward
+    // Thigh (angled forward-down)
+    ctx.fillRect(x + 6, y + 12, 7, 6);
+    // Shin (vertical, extended)
+    ctx.fillRect(x + 4, y + 16, 6, 12);
+    // Foot (flat on ground, forward)
+    ctx.fillRect(x - 2, y + 26, 10, 3);
+    // Toes
+    ctx.fillRect(x - 5, y + 27, 4, 3);
+    // Sickle claw (raptor signature!)
+    ctx.fillStyle = '#555';
+    ctx.fillRect(x - 6, y + 25, 3, 4);
+    ctx.beginPath();
+    ctx.fillStyle = '#444';
+    ctx.fillRect(x - 7, y + 23, 2, 3);
+
+    ctx.fillStyle = '#333';
+
+    // RIGHT LEG - pushing off behind
+    // Thigh (angled back)
+    ctx.fillRect(x + 14, y + 12, 7, 6);
+    // Shin (angled back)
+    ctx.fillRect(x + 18, y + 16, 6, 8);
+    // Lower leg extended back
+    ctx.fillRect(x + 20, y + 22, 6, 6);
+    // Foot (on toes, pushing)
+    ctx.fillRect(x + 22, y + 26, 8, 3);
+    // Sickle claw
+    ctx.fillStyle = '#555';
+    ctx.fillRect(x + 20, y + 25, 3, 4);
+    ctx.fillRect(x + 19, y + 23, 2, 3);
+  } else {
+    // Frame 2: Right leg forward (extended), left leg back (pushing off)
+
+    ctx.fillStyle = '#333';
+
+    // LEFT LEG - pushing off behind
+    ctx.fillRect(x + 2, y + 12, 7, 6);
+    ctx.fillRect(x - 2, y + 16, 6, 8);
+    ctx.fillRect(x - 4, y + 22, 6, 6);
+    ctx.fillRect(x - 6, y + 26, 8, 3);
+    // Sickle claw
+    ctx.fillStyle = '#555';
+    ctx.fillRect(x - 8, y + 25, 3, 4);
+    ctx.fillRect(x - 9, y + 23, 2, 3);
+
+    ctx.fillStyle = '#333';
+
+    // RIGHT LEG - reaching forward
+    ctx.fillRect(x + 14, y + 12, 7, 6);
+    ctx.fillRect(x + 16, y + 16, 6, 12);
+    ctx.fillRect(x + 12, y + 26, 10, 3);
+    ctx.fillRect(x + 10, y + 27, 4, 3);
+    // Sickle claw
+    ctx.fillStyle = '#555';
+    ctx.fillRect(x + 8, y + 25, 3, 4);
+    ctx.fillRect(x + 7, y + 23, 2, 3);
+  }
+}
+
+// Lerp between two RGB colors based on nightAmount
+function lerpColor(dayR, dayG, dayB, nightR, nightG, nightB) {
+  const r = Math.round(dayR + (nightR - dayR) * nightAmount);
+  const g = Math.round(dayG + (nightG - dayG) * nightAmount);
+  const b = Math.round(dayB + (nightB - dayB) * nightAmount);
+  return `rgb(${r},${g},${b})`;
+}
+
+function drawCactus(x, y, w, h) {
+  ctx.fillStyle = '#2d5a1e';
+
+  // Main trunk
+  ctx.fillRect(x, y, w, h);
+
+  // Trunk detail lines
+  ctx.fillStyle = '#1e4015';
+  ctx.fillRect(x + Math.floor(w / 2) - 1, y, 2, h);
+  ctx.fillRect(x + 2, y, 1, h);
+  ctx.fillRect(x + w - 3, y, 1, h);
+
+  ctx.fillStyle = '#2d5a1e';
+
+  // Left arm
+  const armY1 = y + h * 0.25;
+  ctx.fillRect(x - 8, armY1, 8, 6);
+  ctx.fillRect(x - 8, armY1 - 10, 6, 12);
+  // Left arm cap
+  ctx.fillRect(x - 7, armY1 - 12, 4, 3);
+
+  // Right arm
+  const armY2 = y + h * 0.45;
+  ctx.fillRect(x + w, armY2, 8, 6);
+  ctx.fillRect(x + w + 2, armY2 - 8, 6, 10);
+  // Right arm cap
+  ctx.fillRect(x + w + 3, armY2 - 10, 4, 3);
+
+  // Top cap
+  ctx.fillRect(x + 1, y - 3, w - 2, 4);
+  ctx.fillRect(x + 3, y - 5, w - 6, 3);
+
+  // Spines
+  ctx.fillStyle = '#3a7a28';
+  ctx.fillRect(x - 2, y + 4, 2, 2);
+  ctx.fillRect(x + w, y + 8, 2, 2);
+  ctx.fillRect(x - 2, y + h * 0.6, 2, 2);
+  ctx.fillRect(x + w, y + h * 0.7, 2, 2);
+  ctx.fillRect(x - 10, armY1 - 6, 2, 2);
+  ctx.fillRect(x + w + 8, armY2 - 4, 2, 2);
+}
+
+function drawBird(x, y, wingPhase, size) {
+  ctx.strokeStyle = lerpColor(51, 51, 51, 200, 200, 200);
+  ctx.lineWidth = 1.5;
+  const wingY = Math.sin(wingPhase) * size;
+  ctx.beginPath();
+  ctx.moveTo(x - size, y + wingY);
+  ctx.quadraticCurveTo(x - size * 0.3, y - Math.abs(wingY) * 0.5, x, y);
+  ctx.quadraticCurveTo(x + size * 0.3, y - Math.abs(wingY) * 0.5, x + size, y + wingY);
+  ctx.stroke();
+}
+
+
+function draw() {
+  // Background color: white (day) to dark blue (night)
+  const bgColor = lerpColor(255, 255, 255, 20, 20, 40);
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  canvas.style.background = bgColor;
+  document.body.style.background = bgColor;
+
+  // Stars (only visible at night)
+  if (nightAmount > 0.1) {
+    ctx.fillStyle = `rgba(255,255,255,${nightAmount * 0.8})`;
+    const stars = [
+      [50,20],[120,50],[200,15],[300,40],[400,25],[500,55],[600,18],[700,45],
+      [80,70],[250,65],[450,60],[550,30],[650,70],[150,35],[350,10],[750,35]
+    ];
+    for (const [sx, sy] of stars) {
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+  }
+
+  // Sun & Moon - arc across the sky, rise from left horizon, set on right horizon
+  const horizonY = GROUND_Y + dino.h; // ground line
+  const r = 25;
+  const arcHeight = 160; // how high the arc goes above horizon
+  const margin = 40; // padding from canvas edges
+
+  // Sun position: arcs during day cycle (when nightAmount is low)
+  // cycleProgress 0→1 maps to the sun/moon traveling left→right
+  const isCurrentlyNight = nightAmount > 0.5;
+
+  // Sun (visible during day periods)
+  if (nightAmount < 0.95) {
+    // During a day cycle, sun arcs. During transition to night, sun sets.
+    let sunProgress;
+    if (!isCurrentlyNight) {
+      sunProgress = cycleProgress;
+    } else {
+      // Sun has set, push it past 1 so it's off screen
+      sunProgress = 1 + nightAmount;
+    }
+    const sunX = margin + sunProgress * (canvas.width - margin * 2);
+    const sunArc = Math.sin(sunProgress * Math.PI); // 0 at edges, 1 at middle
+    const sunY = horizonY - sunArc * arcHeight;
+
+    // Only draw if sun is on screen and above or near horizon
+    if (sunX > -r && sunX < canvas.width + r && sunY < horizonY + r) {
+      const sunAlpha = 1 - nightAmount;
+
+      // Sun glow (warm tones near horizon)
+      if (sunArc < 0.3 && sunAlpha > 0) {
+        const glowR = 40 + (1 - sunArc / 0.3) * 30;
+        ctx.fillStyle = `rgba(255,${Math.round(100 + sunArc * 200)},50,${sunAlpha * 0.15})`;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, glowR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.save();
+      ctx.globalAlpha = sunAlpha;
+      // Sun body (black)
+      ctx.fillStyle = '#111';
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, r, 0, Math.PI * 2);
+      ctx.fill();
+      // Sun rays
+      ctx.strokeStyle = '#333';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 8; i++) {
+        const angle = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(sunX + Math.cos(angle) * (r + 4), sunY + Math.sin(angle) * (r + 4));
+        ctx.lineTo(sunX + Math.cos(angle) * (r + 10), sunY + Math.sin(angle) * (r + 10));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // Moon (visible during night periods)
+  if (nightAmount > 0.05) {
+    let moonProgress;
+    if (isCurrentlyNight) {
+      moonProgress = cycleProgress;
+    } else {
+      moonProgress = 1 + (1 - nightAmount);
+    }
+    const moonX = margin + moonProgress * (canvas.width - margin * 2);
+    const moonArc = Math.sin(moonProgress * Math.PI);
+    const moonY = horizonY - moonArc * arcHeight;
+
+    if (moonX > -r && moonX < canvas.width + r && moonY < horizonY + r) {
+      const moonAlpha = nightAmount;
+
+      ctx.save();
+      ctx.globalAlpha = moonAlpha;
+      // Moon body
+      ctx.fillStyle = '#ddd';
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, r - 2, 0, Math.PI * 2);
+      ctx.fill();
+      // Moon craters
+      ctx.fillStyle = '#bbb';
+      ctx.beginPath(); ctx.arc(moonX - 6, moonY - 4, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(moonX + 8, moonY + 6, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(moonX + 4, moonY - 8, 3, 0, Math.PI * 2); ctx.fill();
+      // Moon glow
+      ctx.fillStyle = `rgba(200,200,180,0.1)`;
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, r + 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Birds
+  for (const b of birds) {
+    drawBird(b.x, b.y, b.wingPhase, b.size);
+  }
+
+  // Ground line
+  ctx.strokeStyle = lerpColor(0, 0, 0, 200, 200, 200);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y + dino.h + 1);
+  ctx.lineTo(canvas.width, GROUND_Y + dino.h + 1);
+  ctx.stroke();
+
+  // Ground texture
+  ctx.fillStyle = lerpColor(153, 153, 153, 100, 100, 120);
+  const offset = (frameCount * speed) % 30;
+  for (let gx = -offset; gx < canvas.width; gx += 30) {
+    ctx.fillRect(gx, GROUND_Y + dino.h + 4, 6, 1);
+    ctx.fillRect(gx + 15, GROUND_Y + dino.h + 7, 4, 1);
+  }
+  ctx.fillStyle = lerpColor(187, 187, 187, 70, 70, 90);
+  const offset2 = (frameCount * speed * 0.5) % 50;
+  for (let gx = -offset2; gx < canvas.width; gx += 50) {
+    ctx.fillRect(gx + 8, GROUND_Y + dino.h + 10, 3, 1);
+  }
+
+  // Velociraptor
+  drawVelociraptor(dino.x, dino.y, dino.legFrame, !dino.onGround);
+
+  // Obstacles (cacti)
+  for (const o of obstacles) {
+    drawCactus(o.x, o.y, o.w, o.h);
+  }
+
+  // Score
+  ctx.fillStyle = lerpColor(51, 51, 51, 230, 230, 230);
+  ctx.font = '16px monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText('Score: ' + Math.floor(score), canvas.width - 20, 30);
+
+  // Game over
+  if (gameOver) {
+    const overlayR = nightAmount > 0.5 ? 0 : 255;
+    const overlayG = nightAmount > 0.5 ? 0 : 255;
+    const overlayB = nightAmount > 0.5 ? 0 : 255;
+    ctx.fillStyle = `rgba(${overlayR},${overlayG},${overlayB},0.7)`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#c00';
+    ctx.font = 'bold 32px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 20);
+
+    ctx.fillStyle = lerpColor(51, 51, 51, 230, 230, 230);
+    ctx.font = '18px monospace';
+    ctx.fillText('Score: ' + Math.floor(score), canvas.width / 2, canvas.height / 2 + 15);
+
+    ctx.font = '14px monospace';
+    ctx.fillStyle = lerpColor(102, 102, 102, 180, 180, 180);
+    ctx.fillText('Press Space or Tap to Restart', canvas.width / 2, canvas.height / 2 + 45);
+  }
+}
+
+function gameLoop() {
+  update();
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>

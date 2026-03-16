@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tic Tac Toe</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    display: flex; justify-content: center; align-items: center;
+    min-height: 100vh; background: #1a1a2e; color: #eee;
+    flex-direction: column; gap: 24px;
+  }
+  h1 { font-size: 2rem; letter-spacing: 2px; }
+  .status {
+    font-size: 1.3rem; min-height: 2rem;
+    transition: color 0.2s;
+  }
+  .board {
+    display: grid; grid-template-columns: repeat(3, 120px);
+    grid-template-rows: repeat(3, 120px); gap: 6px;
+  }
+  .cell {
+    background: #16213e; border: none; border-radius: 8px;
+    font-size: 3rem; font-weight: 700; color: #eee;
+    cursor: pointer; transition: background 0.15s, transform 0.1s;
+  }
+  .cell:hover:not(.taken) { background: #1a1a40; transform: scale(1.05); }
+  .cell.taken { cursor: default; }
+  .cell.x { color: #e94560; }
+  .cell.o { color: #0f3460; }
+  .cell.win { background: #e9456030; }
+  button.reset {
+    padding: 10px 28px; font-size: 1rem; border: 2px solid #e94560;
+    background: transparent; color: #e94560; border-radius: 6px;
+    cursor: pointer; transition: background 0.2s, color 0.2s;
+  }
+  button.reset:hover { background: #e94560; color: #fff; }
+</style>
+</head>
+<body>
+<h1>Tic Tac Toe</h1>
+<div class="status" id="status">Your turn (X)</div>
+<div class="board" id="board"></div>
+<button class="reset" onclick="init()">New Game</button>
+<script>
+const WINS = [
+  [0,1,2],[3,4,5],[6,7,8],
+  [0,3,6],[1,4,7],[2,5,8],
+  [0,4,8],[2,4,6]
+];
+let board, turn, over;
+
+function init() {
+  board = Array(9).fill('');
+  turn = 'X'; over = false;
+  const el = document.getElementById('board');
+  el.innerHTML = '';
+  for (let i = 0; i < 9; i++) {
+    const btn = document.createElement('button');
+    btn.className = 'cell';
+    btn.dataset.i = i;
+    btn.addEventListener('click', () => play(i));
+    el.appendChild(btn);
+  }
+  document.getElementById('status').textContent = 'Your turn (X)';
+}
+
+function play(i) {
+  if (over || board[i]) return;
+  set(i, turn);
+  if (checkEnd()) return;
+  turn = turn === 'X' ? 'O' : 'X';
+  document.getElementById('status').textContent = `Your turn (${turn})`;
+}
+
+function set(i, mark) {
+  board[i] = mark;
+  const cell = document.querySelectorAll('.cell')[i];
+  cell.textContent = mark;
+  cell.classList.add('taken', mark.toLowerCase());
+}
+
+function checkEnd() {
+  for (const [a, b, c] of WINS) {
+    if (board[a] && board[a] === board[b] && board[b] === board[c]) {
+      over = true;
+      [a, b, c].forEach(j => document.querySelectorAll('.cell')[j].classList.add('win'));
+      document.getElementById('status').textContent = `${board[a]} wins!`;
+      return true;
+    }
+  }
+  if (board.every(c => c)) {
+    over = true;
+    document.getElementById('status').textContent = "It's a draw!";
+    return true;
+  }
+  return false;
+}
+
+init();
+</script>
+</body>
+</html>
